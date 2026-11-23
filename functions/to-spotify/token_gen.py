@@ -1,47 +1,19 @@
-import json
+"""One-off: authorise the RA Spotify user on the app and store the token in
+DynamoDB ra_cursors/token. Add http://127.0.0.1:8080/ as a redirect URI on the
+app, and the RA user to the app's allowlist (Development Mode) first."""
 import os
-import time
 
-import spotipy
-import spotipy.util as util
-import boto3
+import spotipy.oauth2 as oauth2
 
-import json
-from pprint import pprint
+from main import DynamoCacheHandler, SPOTIPY_REDIRECT_URI, scope
 
-SPOTIPY_CLIENT_ID = os.getenv('SPOTIPY_CLIENT_ID')
-SPOTIPY_CLIENT_SECRET = os.getenv('SPOTIPY_CLIENT_SECRET')
-SPOTIPY_USER = os.getenv('SPOTIPY_USER')
-SPOTIPY_REDIRECT_URI = 'http://localhost/'
-
-# DB
-dynamodb = boto3.resource("dynamodb", region_name='eu-west-1')
-cursors_table = dynamodb.Table('ra_cursors')
-
-
-def handler(event, context):
-    scope = 'playlist-read-private playlist-modify-private playlist-modify-public'
-
-    util.prompt_for_user_token(
-        username=SPOTIPY_USER,
-        scope=scope,
-        client_id=SPOTIPY_CLIENT_ID,
-        client_secret=SPOTIPY_CLIENT_SECRET,
-        redirect_uri=SPOTIPY_REDIRECT_URI)
-
-    with open('./.cache-'+SPOTIPY_USER) as f:
-        data = json.load(f)
-    pprint(data)
-
-    print cursors_table.put_item(
-        Item={
-            'name': 'token',
-            'value': data
-        }
-    )
-
-    print "Stored token"
-
+auth = oauth2.SpotifyOAuth(os.environ['SPOTIPY_CLIENT_ID'],
+                           os.environ['SPOTIPY_CLIENT_SECRET'],
+                           SPOTIPY_REDIRECT_URI,
+                           scope=scope,
+                           cache_handler=DynamoCacheHandler(),
+                           open_browser=True)
 
 if __name__ == "__main__":
-    print handler({}, {})
+    auth.get_access_token(as_dict=False)  # browser login, then saved via cache handler
+    print("Stored token in ra_cursors/token")

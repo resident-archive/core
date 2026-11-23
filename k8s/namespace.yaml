@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: resident-archive
+  labels:
+    managed-by: homeplane
+    app: resident-archive

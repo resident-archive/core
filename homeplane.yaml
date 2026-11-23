@@ -1,0 +1,7 @@
+name: resident-archive
+type: cronjob
+namespace: resident-archive
+k8s_path: k8s
+images:
+  - name: resident-archive-to-spotify
+    dockerfile: functions/to-spotify/Dockerfile.k8s

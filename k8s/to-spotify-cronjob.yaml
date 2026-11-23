@@ -1,0 +1,41 @@
+# Backfill: every 15 min for ~14 min (re-searches the ~458k tracks flagged
+# `duplicate` by the old broken query; ~2-3 days at the app's rate limit).
+# After the backfill completes a sweep, switch to a daily schedule.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: to-spotify
+  namespace: resident-archive
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: to-spotify
+              image: resident-archive-to-spotify:latest
+              imagePullPolicy: Never
+              env:
+                - { name: EXEC_SECONDS, value: "820" }
+                - { name: RECHECK_DUPLICATES, value: "1" }
+                - { name: AWS_DEFAULT_REGION, value: eu-west-1 }
+                - { name: DRY_RUN, value: "1" }  # flip to "0" once a dry run looks right
+              envFrom:
+                - secretRef: { name: to-spotify-secrets }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { cpu: 500m, memory: 256Mi }

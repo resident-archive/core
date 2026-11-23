@@ -1,4 +1,4 @@
-FROM public.ecr.aws/lambda/python:3.9
+FROM public.ecr.aws/lambda/python:3.12
 
 RUN bash -c 'echo -e ${LAMBDA_TASK_ROOT}'
 
@@ -10,7 +10,7 @@ COPY . ${LAMBDA_TASK_ROOT}
 
 COPY requirements.txt  .
 
-RUN yum install git gcc -y
+
 RUN pip install -r requirements.txt -t ./env
 
 # Set the CMD to your handler (could also be done as a parameter override outside of the Dockerfile)

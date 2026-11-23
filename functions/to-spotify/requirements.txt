@@ -1,3 +1,2 @@
-python-dateutil==2.8.2
-s3transfer==0.3.0
-spotipy==2.20.0
+boto3
+spotipy==2.26.0

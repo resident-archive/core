@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY functions/to-spotify/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY functions/to-spotify/ .
+USER 65534
+CMD ["python", "main.py"]
