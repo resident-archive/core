@@ -150,7 +150,7 @@ def get_spotify():
 
 def _norm(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"\b(feat|ft|featuring|vs|original mix|original|mix|remix|edit|the)\b",
+    s = re.sub(r"\b(feat|ft|featuring|vs|and|dj|mc|original mix|original|mix|remix|edit|the)\b",
                " ", s)
     return set(w for w in re.sub(r"[^a-z0-9]+", " ", s).split() if w)
 
