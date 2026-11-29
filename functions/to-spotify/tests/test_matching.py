@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from ra_sync.matching import (MIN_YEAR, Candidate, best_match, is_same_track,
+from ra_sync.matching import (MIN_YEAR, Candidate, best_match, is_same_song, is_same_track,
                               playlist_year, plain_query, search_query,
                               split_artist_title)
 
@@ -30,10 +30,18 @@ def test_search_query_filters_base_title_and_first_artist():
     assert len(plain_query("a" * 500, "b" * 500)) == 241
 
 
-def test_labelled_matches():
-    """100 matches the 29 Nov 2026 run made, labelled by hand (18 wrong).
-    No wrong one may pass; the 3 aliases RA spells differently may not."""
-    cases = json.load(open(Path(__file__).with_name('labelled_matches.json')))
+@pytest.mark.parametrize('fixture, max_rejected_right', [
+    # 100 matches the 29 Nov 2026 run made (18 wrong); 3 aliases RA spells
+    # differently ('Riz MC' for Riz Ahmed) and 'Doctor Who' vs 'Doctor Who
+    # Opening Credits' may be rejected
+    ('labelled_matches.json', 4),
+    # 132 of the 2019-2021 matches that the first strict matcher rejected,
+    # sampled at random; 127 really are another artist, song or remix
+    ('labelled_old_matches.json', 0),
+])
+def test_labelled_matches(fixture, max_rejected_right):
+    """Hand-labelled real matches: no wrong one may pass."""
+    cases = json.load(open(Path(__file__).with_name(fixture)))
     accepted_wrong, rejected_right = [], []
     for c in cases:
         got = is_same_track(*split_artist_title(c['ra']),
@@ -41,7 +49,7 @@ def test_labelled_matches():
         if got != c['same']:
             (accepted_wrong if got else rejected_right).append(c['ra'])
     assert accepted_wrong == []
-    assert len(rejected_right) <= 3, rejected_right
+    assert len(rejected_right) <= max_rejected_right, rejected_right
 
 
 def hit(name, *artists):
@@ -61,6 +69,23 @@ def hit(name, *artists):
     ("Peace Divison", "Beatz in Peacez 03", hit("Beatz in Peacez 03", "Peace Division"), True),
     ("Hamilton Bohannon", "Come Dance With Me", hit("Come Dance With Me", "Bohannon"), True),
     ("Oscar Barila", "Tampa/Utopia", hit("Tampa", "Oscar Barila"), True),
+    # seen in the RA: 2006 verify dry run
+    ("Chloé", "Over", hit("Game Over", "Chloé M."), False),
+    ("Nass", "Nass", hit("Bent nass", "Nassi"), False),
+    ("Nass", "Nass", hit("Nasser", "Nasser", "Kay"), False),
+    # confirmed the same by hand (RA: 2006 dry run)
+    ("Ciprian", "Take off To Amsterdam", hit("Take off to Amsterdam", "Ciprian Stan"), True),
+    ("Terrence Parker", "Welcome 2 Southfield", hit("Welcome to Southfield", "Terrence Parker"), True),
+    ("Dapayk", "Uma", hit("Uma", "Dapayk solo"), True),
+    ("Female", "Cally 1", hit("Severlan: Cally 1", "Female"), True),
+    ("Female", "Cally 1", hit("Severlan: Cally 2", "Female"), False),
+    ("Moodymann", "Stoneodenjoe", hit("STONEODENJOE (House)", "Moodymann"), True),
+    ("Casseopaya", "Overdose 2004", hit("Overdose - X 2004", "Casseopaya"), True),
+    # ...and the alias rule needs the same title
+    ("Ciprian", "Take off To Amsterdam", hit("Take off", "Ciprian Stan"), False),
+    ("Chloé", "Take care", hit("Take Care", "CHLOE (Thévenin)"), True),
+    ("Spettro", "I Think I", hit("I Think I - Main Mix", "Spettro"), True),
+    ("Arthur Russell", "Instrumentals Vol 1", hit('"Instrumentals" Volume 1', "Arthur Russell"), True),
     ("Zander VT", "Then & Before", hit("Before Sunset", "Someone"), False),
     ("Zander VT", "Then & Before", hit("Twenty Seventeen", "Zander VT"), False),
     ("Artist", "Remix", hit("Remix", "Artist"), False),         # title is only noise words
@@ -78,6 +103,22 @@ def hit(name, *artists):
 ])
 def test_is_same_track(artist, title, candidate, same):
     assert is_same_track(artist, title, candidate) is same
+
+
+@pytest.mark.parametrize('artist, title, candidate, same_song', [
+    ("Jonas Bering", "Marine", hit("Marine 3", "Jonas Bering"), True),
+    ("Arthur Russell", "Instrumentals Vol 1", hit('"Instrumentals" Volume 1 - Part 1', "Arthur Russell"), True),
+    ("Casseopaya", "Melodies Of Silence", hit("Melodies of Silence - Part I", "Casseopaya"), True),
+    ("Phil Fuldner", "Miami pop", hit("Miami Pop - Radio Pop", "Phil Fuldner Works #2"), True),
+    ("Jahcoozi", "Ali McBills", hit("Ali Mcbills (Robert Johnson 6am X-ray Italo Rework)", "Jahcoozi"), True),
+    ("dapayk solo", "so high the moon", hit("So High the Moon 2010", "Dapayk solo"), True),
+    ("Terrestre", "Bota de Oro", hit("Botas De Oro - Botas De Oro", "Terrestre"), True),
+    ("Gregor Tresher", "On", hit("Fire On Fire", "Gregor Tresher"), False),
+    ("Pan-Pot", "Over", hit("I'm Over You", "Lee San"), False),
+    ("Rob Tex presents The Red Method", "How High", hit("How High", "Redman", "Method Man"), False),
+])
+def test_is_same_song(artist, title, candidate, same_song):
+    assert is_same_song(artist, title, candidate) is same_song
 
 
 def test_best_match_takes_first_matching_candidate():

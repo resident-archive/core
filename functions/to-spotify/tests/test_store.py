@@ -101,3 +101,38 @@ def test_dry_run_writes_nothing(aws):
         Key={'host': HOST, 'id': 1})['Item']
     assert boto3.client('s3', region_name=REGION).list_objects_v2(
         Bucket='resident-archive').get('KeyCount') == 0
+
+
+def test_matched_in_playlist_and_clear_match(aws):
+    table = aws.Table('any_tracks')
+    table.put_item(Item={'host': HOST, 'id': 1, 'name': 'A - B', 'spotify_track': 'u1', 'spotify_playlist': 'p'})
+    table.put_item(Item={'host': HOST, 'id': 2, 'name': 'C - D', 'spotify_track': 'u2', 'spotify_playlist': 'other'})
+    table.put_item(Item={'host': HOST, 'id': 3, 'name': 'E - F'})
+    store = Store()
+    rows = store.matched_in_playlist('p')
+    assert list(rows) == ['u1'] and rows['u1']['name'] == 'A - B'
+
+    store.clear_match(rows['u1'], verified=1, verify_removed=True)
+    item = table.get_item(Key={'host': HOST, 'id': 1})['Item']
+    assert 'spotify_track' not in item and 'spotify_playlist' not in item
+    assert item['verified'] == 1 and item['verify_removed'] is True
+
+
+def test_unindex_duplicate_only_for_that_playlist(aws):
+    store = Store()
+    store.index_duplicate('u', 'p')
+    store.unindex_duplicate('u', 'other')
+    assert store.playlist_of('u') == 'p'
+    store.unindex_duplicate('u', 'p')
+    assert store.playlist_of('u') is None
+
+
+def test_all_playlists_and_verify_cursor(aws):
+    store = Store()
+    store.save_playlist(2010, 2, 'b')
+    store.save_playlist(2006, 1, 'a')
+    store.save_playlist(2010, 1, 'c')
+    assert store.all_playlists() == [(2006, 1, 'a'), (2010, 1, 'c'), (2010, 2, 'b')]
+    assert store.get_verify_cursor() is None
+    store.set_verify_cursor('c')
+    assert store.get_verify_cursor() == 'c'

@@ -10,6 +10,8 @@ Env:
   EXEC_SECONDS=n       time budget per run (default 110)
   MAX_ITEMS=n          stop after n candidate tracks
   SEARCH_DELAY=s       pause before each search (default 0.5)
+  MODE=verify          repair past matches instead of adding new ones (verify.py)
+  VERIFY_PLAYLIST=id   verify that playlist only (pilot / dry run)
 """
 import asyncio
 import datetime
@@ -23,6 +25,7 @@ from spotapi import LoginExpired
 from .spotify import Spotify
 from .store import Store
 from .sync import Config, Sync
+from .verify import Verify
 
 RA_SPOTIFY_USER = 'gytnd2mlcbcirc5oxzg4yle98'
 
@@ -55,6 +58,11 @@ async def main():
     except LoginExpired as e:
         emit(status='login_expired', error=str(e), cookie_days_left=days_left)
         return 1
+    if env.get('MODE') == 'verify':
+        async with spotify:
+            summary = await Verify(store, spotify, config.exec_seconds).run(env.get('VERIFY_PLAYLIST'))
+        emit(status='ok', mode='verify', dry_run=dry_run, cookie_days_left=days_left, **summary)
+        return 0
     async with spotify:
         sync = Sync(store, spotify, config)
         summary = await sync.run()

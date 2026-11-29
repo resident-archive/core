@@ -5,11 +5,12 @@ import asyncio
 from contextlib import aclosing
 
 from spotapi import AsyncClient, Catalogue, Playlist, PlaylistHandler
+from spotapi.operations import Operations
 
 from .matching import Candidate
 
 SEARCH_LIMIT = 10
-PLAYLIST_MAX = 10000  # Spotify's per-playlist cap
+PLAYLIST_MAX = 11000  # Spotify per-playlist cap: adds failed at exactly 11,000 on 29 Nov 2026
 DESCRIPTION = "Resident Advisor Archive www.residentarchive.com @residentarchive"
 
 
@@ -64,6 +65,34 @@ class Spotify:
     async def add_track(self, playlist_id, uri):
         if not self.dry_run:
             await self._playlist(playlist_id).add_tracks(uri, move_type="TOP_OF_PLAYLIST")
+
+    async def entries(self, playlist_id):
+        """Every occurrence in playlist order: (uid, Candidate); unavailable
+        tracks come back with candidate None."""
+        out = []
+        async for e in self._playlist(playlist_id).items():
+            out.append((e.uid, _candidate(e.item) if e.item else None))
+        return out
+
+    async def add_before(self, playlist_id, uri, before_uid):
+        """Insert at a given position (before an existing occurrence)."""
+        if self.dry_run:
+            return
+        playlist = self._playlist(playlist_id)
+        res = await playlist.ph.qc.pathfinder_query(
+            {"playlistItemUris": [uri], "playlistUri": playlist.playlist_id,
+             "newPosition": {"moveType": "BEFORE_UID", "fromUid": before_uid}},
+            Operations.ADD_TO_PLAYLIST, max_attempts=1)
+        if res.get('addItemsToPlaylist', {}).get('__typename') != 'AddItemsToPlaylistPayload':
+            raise RuntimeError('Spotify rejected add before %s: %r' % (before_uid, res))
+
+    async def add_bottom(self, playlist_id, uri):
+        if not self.dry_run:
+            await self._playlist(playlist_id).add_tracks(uri, move_type="BOTTOM_OF_PLAYLIST")
+
+    async def remove(self, playlist_id, uid):
+        if not self.dry_run:
+            await self._playlist(playlist_id).remove_occurrences(uid)
 
     def _playlist(self, playlist_id):
         return Playlist(self.client, playlist_id, handler=self.handler)

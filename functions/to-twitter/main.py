@@ -213,6 +213,6 @@ if __name__ == "__main__":
                        u'StreamViewType': u'NEW_AND_OLD_IMAGES'},
          u'awsRegion': u'eu-west-1',
          u'eventName': u'MODIFY',
-         u'eventSourceARN': u'arn:aws:dynamodb:eu-west-1:705440408593:table/any_tracks/stream/2019-05-06T10:02:12.102',
+         u'eventSourceARN': u'arn:aws:dynamodb:eu-west-1:<account_id>:table/any_tracks/stream/2019-05-06T10:02:12.102',
          u'eventSource': u'aws:dynamodb'}
     ]}, {}))

@@ -11,6 +11,7 @@ ra_sync/
   store.py      DynamoDB + S3 (all writes skipped with DRY_RUN=1)
   spotify.py    SpotAPI: search, create playlist, add track
   sync.py       the run loop (store and spotify injected, so tests use fakes)
+  verify.py     MODE=verify: repair past matches, playlist by playlist
   __main__.py   env config, one JSON summary line per run
 ```
 
@@ -28,6 +29,28 @@ SPOTIFY_DC=... DRY_RUN=1 MAX_ITEMS=20 python -m ra_sync   # needs AWS credential
 
 Env vars are listed at the top of `ra_sync/__main__.py`. In production it runs
 as the `to-spotify` CronJob in namespace `resident-archive` (`../../k8s/`).
+
+## Matching
+
+A match must be the same artist, title and version as RA's entry
+(`is_same_track`): search is `track:"…" artist:"…"` first, plain text only
+when that finds nothing. `tests/labelled_*.json` are real matches labelled by
+hand; the matcher must accept none of the wrong ones.
+
+## Repairing past matches (MODE=verify)
+
+About 10% of the 2019–2021 matches were another artist, song or remix (the old
+search returned a fuzzy top hit). `MODE=verify` checks every match in a
+playlist and, when it isn't the exact version, searches for it:
+
+| Exact version | Current match | Action |
+|---|---|---|
+| found | — | replace at the same position |
+| not found | same song, other version | keep, flag `other_version` |
+| not found | another song or artist | remove, flag `verify_removed` |
+
+`DRY_RUN=1 MODE=verify VERIFY_PLAYLIST=<id>` prints the plan for one
+playlist. In production it runs as the `to-spotify-verify` CronJob.
 
 ## Renewing the cookie
 

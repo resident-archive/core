@@ -10,7 +10,7 @@ ra_cursors      name='rediscover' -> position of the last scanned track id
 import json
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 
 HOST = 'ra'
 QUERY_PAGE = 500
@@ -62,6 +62,28 @@ class Store:
         self._write(self.tracks.update_item, Key={'host': HOST, 'id': track['id']},
                     AttributeUpdates=updates)
 
+    def clear_match(self, track, **flags):
+        """Drop a wrong match from an RA track and set flags (verified,
+        verify_removed / duplicate)."""
+        updates = {'spotify_track': {'Action': 'DELETE'}, 'spotify_playlist': {'Action': 'DELETE'}}
+        updates.update({k: {'Value': v, 'Action': 'PUT'} for k, v in flags.items()})
+        self._write(self.tracks.update_item, Key={'host': HOST, 'id': track['id']},
+                    AttributeUpdates=updates)
+
+    def matched_in_playlist(self, playlist_id):
+        """RA tracks whose match is in this playlist, by Spotify uri. A scan
+        (no index on spotify_playlist): ~20k RRU, about a cent, per playlist."""
+        kwargs = {'FilterExpression': Attr('host').eq(HOST) & Attr('spotify_playlist').eq(playlist_id),
+                  'ProjectionExpression': '#h, id, #n, spotify_track, spotify_playlist, verified, #d',
+                  'ExpressionAttributeNames': {'#h': 'host', '#n': 'name', '#d': 'duplicate'}}
+        out = {}
+        while True:
+            res = self.tracks.scan(**kwargs)
+            out.update({t['spotify_track']: t for t in res['Items']})
+            if 'LastEvaluatedKey' not in res:
+                return out
+            kwargs['ExclusiveStartKey'] = res['LastEvaluatedKey']
+
     # duplicates
     def playlist_of(self, spotify_uri):
         item = self.duplicates.get_item(Key={'host': HOST, 'value': spotify_uri}).get('Item')
@@ -71,7 +93,29 @@ class Store:
         self._write(self.duplicates.put_item, Item={
             'host': HOST, 'value': spotify_uri, 'spotify_playlist': playlist_id})
 
+    def unindex_duplicate(self, spotify_uri, playlist_id):
+        """Forget a wrong match, unless the uri was indexed for another playlist."""
+        if self.dry_run:
+            return
+        try:
+            self.duplicates.delete_item(Key={'host': HOST, 'value': spotify_uri},
+                                        ConditionExpression=Attr('spotify_playlist').eq(playlist_id))
+        except self.client.exceptions.ConditionalCheckFailedException:
+            pass
+
     # playlists
+    def all_playlists(self):
+        """[(year, num, playlist_id)] in playlist order."""
+        items = self.playlists.scan()['Items']
+        return sorted((int(i['year']), int(i['num']), i['spotify_playlist']) for i in items)
+
+    def get_verify_cursor(self):
+        item = self.cursors.get_item(Key={'name': 'verify'}).get('Item')
+        return item['playlist'] if item else None
+
+    def set_verify_cursor(self, playlist_id):
+        self._write(self.cursors.put_item, Item={'name': 'verify', 'playlist': playlist_id})
+
     def last_playlist(self, year):
         """(playlist_id, num) of the newest playlist for a year, or None."""
         items = self.playlists.query(KeyConditionExpression=Key('year').eq(year),
