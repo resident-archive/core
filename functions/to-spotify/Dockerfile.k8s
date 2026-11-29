@@ -2,6 +2,6 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY functions/to-spotify/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY functions/to-spotify/ .
+COPY functions/to-spotify/ra_sync/ ra_sync/
 USER 65534
-CMD ["python", "main.py"]
+CMD ["python", "-m", "ra_sync"]

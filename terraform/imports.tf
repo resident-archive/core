@@ -14,11 +14,3 @@ import {
   to = aws_dynamodb_table.ra_playlists
   id = "ra_playlists"
 }
-import {
-  to = aws_ecr_repository.to_spotify
-  id = "ra_to-spotify"
-}
-import {
-  to = aws_lambda_function.to_spotify
-  id = "residentify_to-spotify"
-}

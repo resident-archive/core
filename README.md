@@ -17,9 +17,11 @@ Automatically builds yearly playlists from:
 
 ## How it works
 
-3 CRON jobs running on AWS Lambda:
+RA closed its track pages, so the archive (~862k tracks in DynamoDB) no longer
+grows. What still runs is [`to-spotify`](functions/to-spotify/): a CronJob on
+homeplane (k3s) that searches archived tracks on Spotify and adds new matches
+to the yearly playlists. State stays in DynamoDB (`terraform/`).
 
- - λ1 [`from-residentadvisor`](functions/from-residentadvisor/)
- - λ2 [`to-spotify`](functions/to-spotify/)
- - λ3 [`to-twitter`](functions/to-twitter/)
+Retired (kept for reference): [`from-residentadvisor`](functions/from-residentadvisor/),
+[`to-twitter`](functions/to-twitter/).
 

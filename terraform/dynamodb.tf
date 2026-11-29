@@ -15,6 +15,7 @@ resource "aws_dynamodb_table" "any_tracks" {
     name = "id"
     type = "N"
   }
+  tags = local.table_tags
   lifecycle { prevent_destroy = true }
 }
 
@@ -32,6 +33,7 @@ resource "aws_dynamodb_table" "any_duplicates" {
     name = "value"
     type = "S"
   }
+  tags = local.table_tags
   lifecycle { prevent_destroy = true }
 }
 
@@ -44,6 +46,7 @@ resource "aws_dynamodb_table" "ra_cursors" {
     name = "name"
     type = "S"
   }
+  tags = local.table_tags
   lifecycle { prevent_destroy = true }
 }
 
@@ -61,5 +64,6 @@ resource "aws_dynamodb_table" "ra_playlists" {
     name = "num"
     type = "N"
   }
+  tags = local.table_tags
   lifecycle { prevent_destroy = true }
 }

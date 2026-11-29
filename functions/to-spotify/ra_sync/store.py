@@ -1,0 +1,102 @@
+"""DynamoDB + S3 state. All writes are skipped when dry_run is set.
+
+any_tracks      host='ra', id -> RA track; gets spotify_track / spotify_playlist
+                when found, `question_marks` when unsearchable, `duplicate`
+                when its match is already in a playlist
+any_duplicates  host='ra', value=spotify uri -> playlist it was added to
+ra_playlists    year, num -> spotify_playlist (num > 1 once a playlist is full)
+ra_cursors      name='rediscover' -> position of the last scanned track id
+"""
+import json
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+HOST = 'ra'
+QUERY_PAGE = 500
+STATS_BUCKET = 'resident-archive'
+STATS_KEY = 'ra-stats.json'
+
+
+class Store:
+    def __init__(self, dry_run=False, region='eu-west-1'):
+        self.dry_run = dry_run
+        self.client = boto3.client('dynamodb', region_name=region)
+        db = boto3.resource('dynamodb', region_name=region)
+        self.tracks = db.Table('any_tracks')
+        self.duplicates = db.Table('any_duplicates')
+        self.playlists = db.Table('ra_playlists')
+        self.cursors = db.Table('ra_cursors')
+        self.s3 = boto3.client('s3', region_name=region)
+
+    def _write(self, fn, **kwargs):
+        if not self.dry_run:
+            fn(**kwargs)
+
+    # cursor
+    def get_cursor(self):
+        item = self.cursors.get_item(Key={'name': 'rediscover'}).get('Item')
+        return int(item['position']) if item else 0
+
+    def set_cursor(self, position):
+        self._write(self.cursors.put_item, Item={'name': 'rediscover', 'position': position})
+
+    # tracks
+    def iter_tracks_after(self, cursor):
+        """RA tracks in id order, one query page at a time."""
+        kwargs = {'KeyConditionExpression': Key('host').eq(HOST) & Key('id').gt(cursor),
+                  'Limit': QUERY_PAGE}
+        while True:
+            res = self.tracks.query(**kwargs)
+            yield from res['Items']
+            if 'LastEvaluatedKey' not in res:
+                return
+            kwargs['ExclusiveStartKey'] = res['LastEvaluatedKey']
+
+    def mark_track(self, track, **fields):
+        """Set the given attributes (falsy ones are ignored). A found track
+        loses any `duplicate` flag left by the old broken search."""
+        updates = {k: {'Value': v, 'Action': 'PUT'} for k, v in fields.items() if v}
+        if fields.get('spotify_track') and 'duplicate' in track:
+            updates['duplicate'] = {'Action': 'DELETE'}
+        self._write(self.tracks.update_item, Key={'host': HOST, 'id': track['id']},
+                    AttributeUpdates=updates)
+
+    # duplicates
+    def playlist_of(self, spotify_uri):
+        item = self.duplicates.get_item(Key={'host': HOST, 'value': spotify_uri}).get('Item')
+        return item['spotify_playlist'] if item else None
+
+    def index_duplicate(self, spotify_uri, playlist_id):
+        self._write(self.duplicates.put_item, Item={
+            'host': HOST, 'value': spotify_uri, 'spotify_playlist': playlist_id})
+
+    # playlists
+    def last_playlist(self, year):
+        """(playlist_id, num) of the newest playlist for a year, or None."""
+        items = self.playlists.query(KeyConditionExpression=Key('year').eq(year),
+                                     ScanIndexForward=False, Limit=1)['Items']
+        return (items[0]['spotify_playlist'], int(items[0]['num'])) if items else None
+
+    def save_playlist(self, year, num, playlist_id):
+        self._write(self.playlists.put_item,
+                    Item={'year': year, 'num': num, 'spotify_playlist': playlist_id})
+
+    # site stats
+    def count(self, table):
+        return self.client.describe_table(TableName=table)['Table']['ItemCount']
+
+    def publish_stats(self, last_uri, now):
+        """Write the numbers residentarchive.com shows. ItemCount is refreshed
+        by DynamoDB about every 6 hours, so totals lag a little."""
+        data = {
+            'spotify_last_uri': last_uri,
+            'spotify_last_find_time': now,
+            'total_ra_songs': self.count('any_tracks'),
+            'total_spotify_songs': self.count('any_duplicates'),
+            'total_playlists': self.count('ra_playlists'),
+        }
+        data['ratio_ra_spotify'] = 100 * data['total_spotify_songs'] / data['total_ra_songs']
+        self._write(self.s3.put_object, Bucket=STATS_BUCKET, Key=STATS_KEY,
+                    Body=json.dumps(data).encode(), ContentType='application/json')
+        return data

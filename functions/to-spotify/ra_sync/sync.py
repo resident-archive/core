@@ -1,0 +1,110 @@
+"""One sync run: walk RA tracks from the cursor, search each on Spotify and
+add new matches to that year's playlist. Store and Spotify are injected, so
+tests use fakes."""
+import time
+from collections import Counter
+from dataclasses import dataclass
+
+from . import matching
+
+
+@dataclass
+class Config:
+    recheck_duplicates: bool = False
+    exec_seconds: int = 110
+    max_items: int = 0  # 0 = no limit
+
+
+def is_candidate(track, recheck_duplicates):
+    if 'spotify_track' in track or 'question_marks' in track:
+        return False
+    return recheck_duplicates or 'duplicate' not in track
+
+
+def playlist_name(year, num):
+    return 'RA: %d' % year + (' (%d)' % num if num > 1 else '')
+
+
+class Sync:
+    def __init__(self, store, spotify, config, clock=time.monotonic):
+        self.store = store
+        self.spotify = spotify
+        self.config = config
+        self.clock = clock
+        self.stats = Counter()
+        self.last_uri = None
+
+    async def run(self):
+        """Process tracks until the time/item budget is spent or the table
+        ends (then the cursor wraps to 0). Returns the summary dict."""
+        begin = self.clock()
+        cursor = self.store.get_cursor()
+        position, wrapped = cursor, True
+        for track in self.store.iter_tracks_after(cursor):
+            position = int(track['id'])
+            if is_candidate(track, self.config.recheck_duplicates):
+                await self.handle(track)
+            if self.clock() - begin > self.config.exec_seconds or \
+                    (self.config.max_items and self.stats['candidates'] >= self.config.max_items):
+                wrapped = False
+                break
+        next_cursor = 0 if wrapped else position
+        self.store.set_cursor(next_cursor)  # one write per run, not per track
+        return {'cursor_from': cursor, 'cursor_to': next_cursor, **self.stats}
+
+    async def handle(self, track):
+        self.stats['candidates'] += 1
+        year = matching.playlist_year(track)
+        parsed = matching.split_artist_title(track['name'])
+        if not parsed:
+            self.stats['question_marks'] += 1
+            self.store.mark_track(track, question_marks=True)
+            return self.log(track, year, '??????')
+
+        artist, title = parsed
+        self.stats['searched'] += 1
+        hit = matching.best_match(artist, title,
+                                  await self.spotify.search(matching.search_query(artist, title)))
+        if not hit:
+            self.stats['no_match'] += 1
+            return
+
+        if self.store.playlist_of(hit.uri):
+            self.stats['duplicate'] += 1
+            if 'duplicate' not in track:
+                self.store.mark_track(track, duplicate=True)
+            return self.log(track, year, 'duplicate')
+
+        self.stats['matched'] += 1
+        playlist_id, num = await self.playlist_for(year)
+        # index first so a crash between the two can't add the same song twice
+        self.store.index_duplicate(hit.uri, playlist_id)
+        if await self.add(playlist_id, hit.uri) is False:
+            playlist_id = await self.new_playlist(year, num + 1)
+            await self.spotify.add_track(playlist_id, hit.uri)
+            self.store.index_duplicate(hit.uri, playlist_id)
+        self.store.mark_track(track, spotify_track=hit.uri, spotify_playlist=playlist_id)
+        self.last_uri = hit.uri
+        self.log(track, year, '%s in %s' % (hit.uri, playlist_id))
+
+    async def add(self, playlist_id, uri):
+        """Add to the playlist; False if it failed because the playlist is full."""
+        try:
+            await self.spotify.add_track(playlist_id, uri)
+        except Exception:
+            if await self.spotify.is_full(playlist_id):
+                return False
+            raise
+        return True
+
+    async def playlist_for(self, year):
+        return self.store.last_playlist(year) or (await self.new_playlist(year, 1), 1)
+
+    async def new_playlist(self, year, num):
+        playlist_id = await self.spotify.create_playlist(playlist_name(year, num))
+        self.store.save_playlist(year, num, playlist_id)
+        self.stats['playlists_created'] += 1
+        return playlist_id
+
+    def log(self, track, year, info):
+        print("%s - %s (%d) | %s" % (track['id'], track['name'], year, info), flush=True)

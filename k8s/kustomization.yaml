@@ -4,3 +4,4 @@ resources:
   - namespace.yaml
   - to-spotify-external-secret.yaml
   - to-spotify-cronjob.yaml
+  - alert-rules.yaml

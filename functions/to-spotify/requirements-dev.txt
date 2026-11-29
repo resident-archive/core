@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest==8.4.2
+moto[dynamodb,s3]==5.1.16

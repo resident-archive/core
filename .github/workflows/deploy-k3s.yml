@@ -1,0 +1,43 @@
+# Homeplane builds the images in homeplane.yaml on its self-hosted runner,
+# imports them into k3s and syncs k8s/ with ArgoCD.
+name: Deploy to k3s
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-k3s
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions/to-spotify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger homeplane deploy
+        run: |
+          HTTP_CODE=$(curl -s -o /tmp/response.txt -w "%{http_code}" -X POST \
+            https://api.github.com/repos/stephanebruckert/homeplane/dispatches \
+            -H "Authorization: token ${{ secrets.HOMEPLANE_DISPATCH_TOKEN }}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            -d '{"event_type":"deploy","client_payload":{"repo":"resident-archive/core","ref":"${{ github.ref_name }}"}}')
+          if [ "$HTTP_CODE" != "204" ]; then
+            echo "::error::Homeplane dispatch failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+          echo "Triggered homeplane deploy"

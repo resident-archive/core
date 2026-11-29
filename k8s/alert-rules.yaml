@@ -1,0 +1,32 @@
+# Grafana rules for the RA sync, synced by homeplane (docs/alerting.md "App
+# alert rules"). They read the one JSON line each run prints
+# ({"event": "ra_sync_run", "status": ..., "cookie_days_left": ...}).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alert-rules
+  namespace: resident-archive
+  labels:
+    homeplane.io/alert-rules: "true"
+data:
+  rules.yaml: |
+    groups:
+      - name: resident-archive-sync
+        interval: 5m
+        datasource: logs
+        rules:
+          - alert: RaSpotifyCookieExpiringSoon
+            expr: 'min(min_over_time({namespace="resident-archive"} |= "ra_sync_run" | json | unwrap cookie_days_left [1h])) < 30'
+            labels: {severity: warning}
+            annotations:
+              summary: "The RA Spotify sp_dc cookie expires in under 30 days. Log in to the RA account in an incognito window, copy sp_dc and its expiry date, and update SSM /homeplane/resident-archive/SPOTIFY_DC and SPOTIFY_DC_EXPIRES (core/functions/to-spotify/README.md)."
+          - alert: RaSpotifyLoginExpired
+            expr: 'sum(count_over_time({namespace="resident-archive"} |= "ra_sync_run" |= "login_expired" [1h])) > 0'
+            labels: {severity: critical}
+            annotations:
+              summary: "Spotify rejected the RA sp_dc cookie, so the playlists have stopped updating. Renew the cookie (core/functions/to-spotify/README.md)."
+          - alert: RaSyncNotRunning
+            expr: 'absent_over_time({namespace="resident-archive"} |= "ra_sync_run" |= "\"status\": \"ok\"" [3h])'
+            labels: {severity: warning}
+            annotations:
+              summary: "The RA to-spotify CronJob hasn't finished a run in 3h. kubectl -n resident-archive get jobs; check the last pod's logs."

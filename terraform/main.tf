@@ -1,6 +1,5 @@
-# PROPOSAL - not applied. Adopts the existing Resident Archive AWS resources
-# into state (imports.tf) and adds what the revive needs. Plan first:
-#   terraform init && terraform plan
+# Resident Archive AWS resources: the DynamoDB tables (adopted, imports.tf),
+# the IAM user the homeplane CronJob runs as, and its keys in SSM.
 terraform {
   required_version = ">= 1.5"
 
@@ -23,15 +22,10 @@ provider "aws" {
   region = "eu-west-1"
 }
 
-# Option (a): keep running on Lambda with an EventBridge schedule.
-# Option (b, recommended): homeplane CronJob (k8s/), Lambda stays idle.
-variable "run_on_lambda" {
-  type    = bool
-  default = false
-}
-
 data "aws_caller_identity" "current" {}
 
 locals {
   tables = ["any_tracks", "any_duplicates", "ra_cursors", "ra_playlists"]
+  # set by the DynamoDB console table group; kept so imports don't change the tables
+  table_tags = { "DDBTableGroupKey-resident-archive" = "resident-archive" }
 }
