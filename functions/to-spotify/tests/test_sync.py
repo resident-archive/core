@@ -48,7 +48,7 @@ class FakeSpotify:
         self.added = []
         self.created = []
 
-    async def search(self, query):
+    async def search(self, query, limit=10):
         return self.results.get(query, [])
 
     async def create_playlist(self, name):
@@ -139,7 +139,7 @@ def test_duplicate_flag_not_rewritten():
 
 def test_unparseable_name_marked_question_marks_without_search():
     class NoSearch(FakeSpotify):
-        async def search(self, query):
+        async def search(self, query, limit=10):
             raise AssertionError('should not search')
     store = FakeStore([track(1, '??? - ???')])
     _, summary = run(store, NoSearch())
@@ -183,7 +183,22 @@ def test_max_items_stops_and_resumes_from_cursor():
     store = FakeStore(tracks, cursor=1)
     _, summary = run(store, FakeSpotify(), max_items=2)
     assert summary == {'cursor_from': 1, 'cursor_to': 3, 'candidates': 2,
-                       'searched': 2, 'no_results': 2, 'no_match': 2}
+                       'searched': 2, 'plain_searched': 2, 'no_results': 2, 'no_match': 2}
+
+
+def test_filtered_hit_skips_plain_search():
+    filtered = 'track:"Then & Before" artist:"Zander VT"'
+    store = FakeStore([track(1, 'Zander VT - Then & Before')])
+    _, summary = run(store, FakeSpotify({filtered: [ZANDER]}))
+    assert summary['matched'] == 1 and 'plain_searched' not in summary
+
+
+def test_plain_fallback_still_needs_strict_match():
+    wrong = Candidate('u', 'Ride With Me', ('Justin P. Slaughter',))
+    store = FakeStore([track(1, 'Justin Hayward - Stay With Me')])
+    _, summary = run(store, FakeSpotify({'Justin Hayward Stay With Me': [wrong]}))
+    assert summary['no_match'] == 1 and summary['plain_searched'] == 1
+    assert store.marks == []
 
 
 def test_playlist_name():

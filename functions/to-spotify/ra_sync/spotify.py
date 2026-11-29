@@ -8,7 +8,7 @@ from spotapi import AsyncClient, Catalogue, Playlist, PlaylistHandler
 
 from .matching import Candidate
 
-SEARCH_LIMIT = 5
+SEARCH_LIMIT = 10
 PLAYLIST_MAX = 10000  # Spotify's per-playlist cap
 DESCRIPTION = "Resident Advisor Archive www.residentarchive.com @residentarchive"
 
@@ -41,10 +41,10 @@ class Spotify:
         finally:
             await self.client.close()
 
-    async def search(self, query):
+    async def search(self, query, limit=SEARCH_LIMIT):
         if self.search_delay:
             await asyncio.sleep(self.search_delay)
-        async with aclosing(self.catalogue.search_tracks(query, limit=SEARCH_LIMIT)) as pages:
+        async with aclosing(self.catalogue.search_tracks(query, limit=limit)) as pages:
             async for page in pages:
                 return [_candidate(t) for t in page]
         return []

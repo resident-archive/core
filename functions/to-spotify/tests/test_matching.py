@@ -1,13 +1,17 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from ra_sync.matching import (MIN_YEAR, Candidate, best_match, is_same_track,
-                              playlist_year, search_query, split_artist_title)
+                              playlist_year, plain_query, search_query,
+                              split_artist_title)
 
 
 @pytest.mark.parametrize('name, expected', [
     ("Zander VT - Then & Before", ("Zander VT", "Then & Before")),
-    ("A & B - Title - Part 2", ("A B", "Title - Part 2")),
-    ("Artist feat. Guest - Song", ("Artist Guest", "Song")),
+    ("A & B - Title - Part 2", ("A & B", "Title - Part 2")),
+    ("Artist feat. Guest - Song", ("Artist feat. Guest", "Song")),
     ("  Spaced \t out\n - Name\x00 ", ("Spaced out", "Name")),
     ("No separator", None),
     ("??? - Title", None),
@@ -18,9 +22,26 @@ def test_split_artist_title(name, expected):
     assert split_artist_title(name) == expected
 
 
-def test_search_query_is_plain_text_and_truncated():
-    assert search_query("Zander VT", "Then & Before") == "Zander VT Then & Before"
-    assert len(search_query("a" * 500, "b" * 500)) == 241
+def test_search_query_filters_base_title_and_first_artist():
+    assert search_query("Zander VT", "Then & Before") == 'track:"Then & Before" artist:"Zander VT"'
+    assert search_query('Santiago & Bushido', 'Can\'t be "Wrong" (Johnny Fiasco remix)') == \
+        'track:"Can\'t be Wrong" artist:"Santiago"'
+    assert plain_query("Zander VT", "Then & Before") == "Zander VT Then & Before"
+    assert len(plain_query("a" * 500, "b" * 500)) == 241
+
+
+def test_labelled_matches():
+    """100 matches the 29 Nov 2026 run made, labelled by hand (18 wrong).
+    No wrong one may pass; the 3 aliases RA spells differently may not."""
+    cases = json.load(open(Path(__file__).with_name('labelled_matches.json')))
+    accepted_wrong, rejected_right = [], []
+    for c in cases:
+        got = is_same_track(*split_artist_title(c['ra']),
+                            Candidate('u', c['sp_name'], tuple(c['sp_artists'])))
+        if got != c['same']:
+            (accepted_wrong if got else rejected_right).append(c['ra'])
+    assert accepted_wrong == []
+    assert len(rejected_right) <= 3, rejected_right
 
 
 def hit(name, *artists):
@@ -32,6 +53,14 @@ def hit(name, *artists):
     ("Dani Köenig", "Hard South Americans (Loco Dice remix)",
      hit("Hard South Americans - Loco Dice Remix", "Dani Koenig"), True),
     ("DJ Ra", "Track", hit("Track", "Dj Raph"), False),        # dj ignored: ra != raph
+    ("Rob Tex presents The Red Method", "How High", hit("How High", "Redman", "Method Man"), False),
+    ("Justin Hayward", "Stay With Me", hit("Ride With Me", "Justin P. Slaughter"), False),
+    ("Wattie Green", "watties dream", hit("Dream", "Al Green"), False),
+    ("S.V.E.N.", "Don't Know", hit("Don't You Know", "Tiko's Groove", "Gosha"), False),
+    ("Honey Brown & Sarantis", "Fall In Love", hit("Fall in Love", "Honey", "ROBINS"), False),
+    ("Peace Divison", "Beatz in Peacez 03", hit("Beatz in Peacez 03", "Peace Division"), True),
+    ("Hamilton Bohannon", "Come Dance With Me", hit("Come Dance With Me", "Bohannon"), True),
+    ("Oscar Barila", "Tampa/Utopia", hit("Tampa", "Oscar Barila"), True),
     ("Zander VT", "Then & Before", hit("Before Sunset", "Someone"), False),
     ("Zander VT", "Then & Before", hit("Twenty Seventeen", "Zander VT"), False),
     ("Artist", "Remix", hit("Remix", "Artist"), False),         # title is only noise words
