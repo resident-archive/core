@@ -8,6 +8,7 @@ metadata:
   namespace: resident-archive
 spec:
   schedule: "*/15 * * * *"
+  suspend: true  # paused while the matcher is tightened
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
