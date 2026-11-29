@@ -183,7 +183,7 @@ def test_max_items_stops_and_resumes_from_cursor():
     store = FakeStore(tracks, cursor=1)
     _, summary = run(store, FakeSpotify(), max_items=2)
     assert summary == {'cursor_from': 1, 'cursor_to': 3, 'candidates': 2,
-                       'searched': 2, 'no_match': 2}
+                       'searched': 2, 'no_results': 2, 'no_match': 2}
 
 
 def test_playlist_name():

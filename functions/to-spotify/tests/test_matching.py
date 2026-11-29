@@ -35,6 +35,17 @@ def hit(name, *artists):
     ("Zander VT", "Then & Before", hit("Before Sunset", "Someone"), False),
     ("Zander VT", "Then & Before", hit("Twenty Seventeen", "Zander VT"), False),
     ("Artist", "Remix", hit("Remix", "Artist"), False),         # title is only noise words
+    # seen live on 29 Nov 2026: wrong version / wrong part
+    ("Santiago & Bushido", "Can't be Wrong (Johnny Fiasco remix)",
+     hit("Can't Be Wrong - Original Mix", "Santiago & Bushido"), False),
+    ("Rino Cerrone", "Rilis 7 - B3", hit("Rilis 06 B3", "Rino Cerrone"), False),
+    ("Artist", "Song", hit("Song - Dario D'Attis Dub Remix", "Artist"), False),
+    ("Artist", "Song (Other remix)", hit("Song - Some Remix", "Artist"), False),
+    # same version, written differently
+    ("Artist", "Song", hit("Song - Original Mix", "Artist"), True),
+    ("Artist", "Song (Johnny Fiasco remix)", hit("Song - Johnny Fiasco Remix", "Artist"), True),
+    ("Artist", "Song (Johnny Fiasco remix)", hit("Song - Remix", "Artist", "Johnny Fiasco"), True),
+    ("Artist", "Rilis 06 - B3", hit("Rilis 6 B3", "Artist"), True),
 ])
 def test_is_same_track(artist, title, candidate, same):
     assert is_same_track(artist, title, candidate) is same

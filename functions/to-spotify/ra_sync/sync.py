@@ -63,8 +63,10 @@ class Sync:
 
         artist, title = parsed
         self.stats['searched'] += 1
-        hit = matching.best_match(artist, title,
-                                  await self.spotify.search(matching.search_query(artist, title)))
+        results = await self.spotify.search(matching.search_query(artist, title))
+        if not results:
+            self.stats['no_results'] += 1  # a spike here means Spotify is throttling
+        hit = matching.best_match(artist, title, results)
         if not hit:
             self.stats['no_match'] += 1
             return
@@ -85,7 +87,8 @@ class Sync:
             self.store.index_duplicate(hit.uri, playlist_id)
         self.store.mark_track(track, spotify_track=hit.uri, spotify_playlist=playlist_id)
         self.last_uri = hit.uri
-        self.log(track, year, '%s in %s' % (hit.uri, playlist_id))
+        self.log(track, year, '%s (%s - %s) in %s' % (hit.uri, ', '.join(hit.artists),
+                                                       hit.name, playlist_id))
 
     async def add(self, playlist_id, uri):
         """Add to the playlist; False if it failed because the playlist is full."""
