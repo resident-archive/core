@@ -70,11 +70,18 @@ class Store:
         self._write(self.tracks.update_item, Key={'host': HOST, 'id': track['id']},
                     AttributeUpdates=updates)
 
+    def finish_pending(self, track, **flags):
+        """A pending replacement is now in the playlist."""
+        updates = {'pending_before': {'Action': 'DELETE'}}
+        updates.update({k: {'Value': v, 'Action': 'PUT'} for k, v in flags.items()})
+        self._write(self.tracks.update_item, Key={'host': HOST, 'id': track['id']},
+                    AttributeUpdates=updates)
+
     def matched_in_playlist(self, playlist_id):
         """RA tracks whose match is in this playlist, by Spotify uri. A scan
         (no index on spotify_playlist): ~20k RRU, about a cent, per playlist."""
         kwargs = {'FilterExpression': Attr('host').eq(HOST) & Attr('spotify_playlist').eq(playlist_id),
-                  'ProjectionExpression': '#h, id, #n, spotify_track, spotify_playlist, verified, #d',
+                  'ProjectionExpression': '#h, id, #n, spotify_track, spotify_playlist, verified, #d, pending_before',
                   'ExpressionAttributeNames': {'#h': 'host', '#n': 'name', '#d': 'duplicate'}}
         out = {}
         while True:
