@@ -204,3 +204,16 @@ def test_plain_fallback_still_needs_strict_match():
 def test_playlist_name():
     assert playlist_name(2006, 1) == 'RA: 2006'
     assert playlist_name(2006, 3) == 'RA: 2006 (3)'
+
+
+def test_broken_search_stops_and_retries_same_track_next_run():
+    from ra_sync.spotify import SearchFailed
+
+    class Flaky(FakeSpotify):
+        async def search(self, query, limit=10):
+            raise SearchFailed('missing searchV2 response')
+    store = FakeStore([track(1, 'Nobody - Nothing'), track(2, 'Zander VT - Then & Before')], cursor=0)
+    store.tracks[0]['spotify_track'] = 'done'          # 1 is skipped, 2 hits the broken search
+    _, summary = run(store, Flaky())
+    assert summary['stopped'].startswith('search_failed') and store.cursor == 1
+    assert store.marks == []

@@ -25,7 +25,7 @@ import time
 from collections import Counter
 
 from . import matching
-from .spotify import PLAYLIST_MAX
+from .spotify import PLAYLIST_MAX, SearchFailed
 from .sync import find
 
 VERIFIED = 1  # bump to re-check everything after a matcher change
@@ -88,6 +88,9 @@ class Verify:
                 return {'playlist': playlist_id, 'finished': False, 'stopped': 'edit_budget', **self.stats}
             except EditRejected as e:
                 return {'playlist': playlist_id, 'finished': False, 'stopped': 'edit_rejected',
+                        'error': str(e), **self.stats}
+            except SearchFailed as e:
+                return {'playlist': playlist_id, 'finished': False, 'stopped': 'search_failed',
                         'error': str(e), **self.stats}
             if not done:
                 return {'playlist': playlist_id, 'finished': False, **self.stats}

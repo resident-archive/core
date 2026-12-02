@@ -276,3 +276,17 @@ def test_removals_bring_tracks_back_within_reach():
     summary = run_verify(store, spotify)
     assert summary['removed_not_found'] == 1 and summary['replaced'] == 1
     assert uris(spotify)[-1] == 'right'
+
+
+def test_broken_search_stops_run_without_removing_anything():
+    from ra_sync.spotify import SearchFailed
+
+    class Flaky(FakeSpotify):
+        async def search(self, query, limit=10):
+            raise SearchFailed('searchDesktop: missing searchV2 response')
+    store = FakeStore(rows())
+    spotify = Flaky([('a', GOOD), ('b', WRONG)])
+    summary = run_verify(store, spotify)
+    assert summary['stopped'] == 'search_failed' and summary['finished'] is False
+    assert uris(spotify) == ['good', 'wrong'] and store.cleared == []
+    assert 'verified' not in store.rows['wrong']

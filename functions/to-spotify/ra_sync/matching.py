@@ -29,8 +29,8 @@ _ARTIST_SEP = re.compile(
     r"\s*(?:&|\+|,|/|\b(?:feat|ft|f|featuring|vs|pres|presents|and|with|x)\b\.?)\s*", re.I)
 _VERSION = re.compile(r"[(\[]([^)\]]*)[)\]]")
 # '(feat. X)' / ' feat. X' in a title credits an artist; it isn't a version
-_FEAT = re.compile(r"[(\[]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]|\s(?:feat|ft|featuring)\b\.?\s[^()\[\]]*?(?=\s-\s|$)",
-                   re.I)
+_FEAT = re.compile(r"[(\[]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]"
+                   r"|\s(?:feat|ft|featuring)\b\.?\s[^()\[\]]*?(?=\s*[(\[]|\s-\s|$)", re.I)
 
 
 @dataclass(frozen=True)
@@ -147,6 +147,22 @@ def alias_artist(artist, sp_artists):
         sp = re.sub(r"[\W_]+", " ", ascii_lower(_VERSION.sub("", a))).split()
         if len(sp) > len(ra) and sp[:len(ra)] == ra:
             return True
+    return initials_artist(artist, sp_artists)
+
+
+def initials_artist(artist, sp_artists):
+    """RA abbreviates with initials: 'm. girardi' for Massimo Girardi, 'Jurek P'
+    for Jurek Przezdziecki. Word for word, each initial is the first letter of
+    the Spotify word and the other words are equal; at least one full word of
+    3+ letters must match. Also only trusted with an identical title."""
+    for part in _ARTIST_SEP.split(artist):
+        ra = re.sub(r"[\W_]+", " ", ascii_lower(part)).split()
+        if not any(len(w) == 1 for w in ra) or not any(len(w) >= 3 for w in ra):
+            continue
+        for a in sp_artists:
+            sp = re.sub(r"[\W_]+", " ", ascii_lower(_VERSION.sub("", a))).split()
+            if len(sp) == len(ra) and all(r == s or (len(r) == 1 and s.startswith(r)) for r, s in zip(ra, sp)):
+                return True
     return False
 
 

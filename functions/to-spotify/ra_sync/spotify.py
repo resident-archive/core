@@ -14,6 +14,12 @@ PLAYLIST_MAX = 11000  # Spotify per-playlist cap: adds failed at exactly 11,000 
 DESCRIPTION = "Resident Advisor Archive www.residentarchive.com @residentarchive"
 
 
+class SearchFailed(Exception):
+    """Spotify returned a broken search response ('missing searchV2
+    response'). Never read as 'not found': callers stop instead, so a flaky
+    search can't remove a correct track."""
+
+
 class Spotify:
     def __init__(self, client, username, dry_run=False, search_delay=0.0):
         self.client = client
@@ -45,9 +51,12 @@ class Spotify:
     async def search(self, query, limit=SEARCH_LIMIT):
         if self.search_delay:
             await asyncio.sleep(self.search_delay)
-        async with aclosing(self.catalogue.search_tracks(query, limit=limit)) as pages:
-            async for page in pages:
-                return [_candidate(t) for t in page]
+        try:
+            async with aclosing(self.catalogue.search_tracks(query, limit=limit)) as pages:
+                async for page in pages:
+                    return [_candidate(t) for t in page]
+        except Exception as e:
+            raise SearchFailed('%s: %s' % (type(e).__name__, str(e)[:200])) from e
         return []
 
     async def create_playlist(self, name):

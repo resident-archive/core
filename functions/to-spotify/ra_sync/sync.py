@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import matching
+from .spotify import SearchFailed
 
 FILTERED_LIMIT = 20
 PLAIN_LIMIT = 10
@@ -63,17 +64,25 @@ class Sync:
         begin = self.clock()
         cursor = self.store.get_cursor()
         position, wrapped = cursor, True
+        stopped = None
         for track in self.store.iter_tracks_after(cursor):
-            position = int(track['id'])
             if is_candidate(track, self.config.recheck_duplicates):
-                await self.handle(track)
+                try:
+                    await self.handle(track)
+                except SearchFailed as e:  # retry this track next run
+                    stopped, wrapped = 'search_failed: %s' % e, False
+                    break
+            position = int(track['id'])
             if self.clock() - begin > self.config.exec_seconds or \
                     (self.config.max_items and self.stats['candidates'] >= self.config.max_items):
                 wrapped = False
                 break
         next_cursor = 0 if wrapped else position
         self.store.set_cursor(next_cursor)  # one write per run, not per track
-        return {'cursor_from': cursor, 'cursor_to': next_cursor, **self.stats}
+        summary = {'cursor_from': cursor, 'cursor_to': next_cursor, **self.stats}
+        if stopped:
+            summary['stopped'] = stopped
+        return summary
 
     async def handle(self, track):
         self.stats['candidates'] += 1

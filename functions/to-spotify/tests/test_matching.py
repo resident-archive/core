@@ -81,6 +81,12 @@ def hit(name, *artists):
     ("Female", "Cally 1", hit("Severlan: Cally 2", "Female"), False),
     ("Moodymann", "Stoneodenjoe", hit("STONEODENJOE (House)", "Moodymann"), True),
     ("Casseopaya", "Overdose 2004", hit("Overdose - X 2004", "Casseopaya"), True),
+    # initials (VERIFY on RA: 2009 (2), 30 Nov)
+    ("m. girardi", "polar bitch", hit("Polar Bitch", "Massimo Girardi", "Miquell Santos"), True),
+    ("Jurek P", "Thirty Hurry.", hit("Thirty Hurry", "Jurek Przezdziecki"), True),
+    ("M. Smith", "Home", hit("Home", "Mike Smithson"), False),
+    ("m. girardi", "polar bitch", hit("Polar Bear", "Massimo Girardi"), False),
+    ("C. Prommer", "Rudiments", hit("Distorted Rudiments", "Christian Prommer"), False),
     # ...and the alias rule needs the same title
     ("Ciprian", "Take off To Amsterdam", hit("Take off", "Ciprian Stan"), False),
     ("Chloé", "Take care", hit("Take Care", "CHLOE (Thévenin)"), True),
@@ -119,6 +125,14 @@ def test_is_same_track(artist, title, candidate, same):
 ])
 def test_is_same_song(artist, title, candidate, same_song):
     assert is_same_song(artist, title, candidate) is same_song
+
+
+def test_featuring_before_a_version_is_stripped():
+    # RA: 2017 VERIFY run, 2 Dec: removed because 'Red D & Lady' stayed in the title
+    title = "Border 2 Border featuring Red D & Lady (Extended Vocal Mix)"
+    c = hit("Border 2 Border", "Fabrice Lig", "Redd", "Lady Linn")
+    assert is_same_song("Fabrice Lig", title, c)
+    assert not is_same_track("Fabrice Lig", title, c)   # other version: kept, flagged
 
 
 def test_best_match_takes_first_matching_candidate():
