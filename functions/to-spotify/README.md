@@ -50,7 +50,8 @@ playlist and, when it isn't the exact version, searches for it:
 | not found | another song or artist | remove, flag `verify_removed` |
 
 `DRY_RUN=1 MODE=verify VERIFY_PLAYLIST=<id>` prints the plan for one
-playlist. In production it runs as the `to-spotify-verify` CronJob.
+playlist. It ran as the `to-spotify-verify` CronJob until every playlist was
+done (3 Dec 2026); the normal sync then searches `verify_removed` tracks again.
 
 ## Renewing the cookie
 

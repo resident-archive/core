@@ -161,6 +161,7 @@ def test_no_match_leaves_track_untouched():
     ({'question_marks': True}, True, False),
     ({'duplicate': True}, False, False),
     ({'duplicate': True}, True, True),
+    ({'verify_removed': True, 'verified': 1}, False, True),
 ])
 def test_is_candidate(t, recheck, expected):
     assert is_candidate(t, recheck) is expected

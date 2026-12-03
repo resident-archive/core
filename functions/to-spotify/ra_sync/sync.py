@@ -20,7 +20,8 @@ class Config:
 
 
 def is_candidate(track, recheck_duplicates):
-    if 'spotify_track' in track or 'question_marks' in track or 'verify_removed' in track:
+    # verify_removed rows are searched again: the strict matcher only re-adds the right track
+    if 'spotify_track' in track or 'question_marks' in track:
         return False
     return recheck_duplicates or 'duplicate' not in track
 
