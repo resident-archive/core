@@ -66,8 +66,9 @@ async def main():
     async with spotify:
         sync = Sync(store, spotify, config)
         summary = await sync.run()
-    if sync.last_uri:
-        summary['site_stats'] = store.publish_stats(sync.last_uri, int(time.time()))
+        if sync.last_uri:
+            summary['site_stats'] = store.publish_stats(sync.last_uri, int(time.time()),
+                                                        await spotify.followers())
     emit(status='ok', dry_run=dry_run, cookie_days_left=days_left, **summary)
     return 0
 

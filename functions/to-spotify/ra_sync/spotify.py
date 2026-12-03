@@ -30,6 +30,7 @@ class Spotify:
         # SpotAPI 2.1.3 can't parse the RA profile (avatar isn't a str) when it
         # looks the username up itself; it only needs it for the rootlist URL.
         self.handler._username = username
+        self.username = username
 
     @classmethod
     async def connect(cls, cookie, username, **kwargs):
@@ -58,6 +59,13 @@ class Spotify:
         except Exception as e:
             raise SearchFailed('%s: %s' % (type(e).__name__, str(e)[:200])) from e
         return []
+
+    async def followers(self):
+        """RA profile follower count for the site; None if Spotify won't say."""
+        try:
+            return (await self.catalogue.get_profile(self.username)).followers_count
+        except Exception:
+            return None
 
     async def create_playlist(self, name):
         if self.dry_run:

@@ -137,7 +137,7 @@ class Store:
     def count(self, table):
         return self.client.describe_table(TableName=table)['Table']['ItemCount']
 
-    def publish_stats(self, last_uri, now):
+    def publish_stats(self, last_uri, now, followers=None):
         """Write the numbers residentarchive.com shows. ItemCount is refreshed
         by DynamoDB about every 6 hours, so totals lag a little."""
         data = {
@@ -148,6 +148,8 @@ class Store:
             'total_playlists': self.count('ra_playlists'),
         }
         data['ratio_ra_spotify'] = 100 * data['total_spotify_songs'] / data['total_ra_songs']
+        if followers is not None:
+            data['spotify_followers'] = followers
         self._write(self.s3.put_object, Bucket=STATS_BUCKET, Key=STATS_KEY,
                     Body=json.dumps(data).encode(), ContentType='application/json')
         return data
