@@ -77,12 +77,12 @@ def test_duplicates_and_playlists(aws):
 def test_publish_stats_writes_site_json(aws):
     aws.Table('any_tracks').put_item(Item={'host': HOST, 'id': 1, 'name': 'x'})
     store = Store()
-    store.publish_stats('spotify:track:x', 1700000000, 696)
+    store.publish_stats('spotify:track:x', 1700000000, 696, 'Zander VT - Then & Before')
     body = boto3.client('s3', region_name=REGION).get_object(
         Bucket='resident-archive', Key='ra-stats.json')['Body'].read()
     data = json.loads(body)
     assert data['spotify_last_uri'] == 'spotify:track:x'
-    assert set(data) == {'spotify_last_uri', 'spotify_last_find_time', 'total_ra_songs',
+    assert set(data) == {'spotify_last_uri', 'spotify_last_name', 'spotify_last_find_time', 'total_ra_songs',
                          'total_spotify_songs', 'total_playlists', 'ratio_ra_spotify',
                          'spotify_followers'}
     assert data['spotify_followers'] == 696

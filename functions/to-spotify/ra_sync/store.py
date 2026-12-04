@@ -137,11 +137,12 @@ class Store:
     def count(self, table):
         return self.client.describe_table(TableName=table)['Table']['ItemCount']
 
-    def publish_stats(self, last_uri, now, followers=None):
+    def publish_stats(self, last_uri, now, followers=None, last_name=None):
         """Write the numbers residentarchive.com shows. ItemCount is refreshed
         by DynamoDB about every 6 hours, so totals lag a little."""
         data = {
             'spotify_last_uri': last_uri,
+            'spotify_last_name': last_name,
             'spotify_last_find_time': now,
             'total_ra_songs': self.count('any_tracks'),
             'total_spotify_songs': self.count('any_duplicates'),

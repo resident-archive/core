@@ -58,6 +58,7 @@ class Sync:
         self.clock = clock
         self.stats = Counter()
         self.last_uri = None
+        self.last_name = None  # 'Artist, Artist - Title', shown on the site
 
     async def run(self):
         """Process tracks until the time/item budget is spent or the table
@@ -116,6 +117,7 @@ class Sync:
             self.store.index_duplicate(hit.uri, playlist_id)
         self.store.mark_track(track, spotify_track=hit.uri, spotify_playlist=playlist_id)
         self.last_uri = hit.uri
+        self.last_name = '%s - %s' % (', '.join(hit.artists), hit.name)
         self.log(track, year, '%s (%s - %s) in %s' % (hit.uri, ', '.join(hit.artists),
                                                        hit.name, playlist_id))
 

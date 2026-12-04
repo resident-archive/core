@@ -68,7 +68,7 @@ async def main():
         summary = await sync.run()
         if sync.last_uri:
             summary['site_stats'] = store.publish_stats(sync.last_uri, int(time.time()),
-                                                        await spotify.followers())
+                                                        await spotify.followers(), sync.last_name)
     emit(status='ok', dry_run=dry_run, cookie_days_left=days_left, **summary)
     return 0
 

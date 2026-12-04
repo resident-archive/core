@@ -88,6 +88,7 @@ def test_match_creates_year_playlist_and_marks_track():
     assert store.duplicates == {ZANDER.uri: 'pl-1'}
     assert store.marks == [(1, {'spotify_track': ZANDER.uri, 'spotify_playlist': 'pl-1'})]
     assert sync.last_uri == ZANDER.uri
+    assert sync.last_name == '%s - %s' % (', '.join(ZANDER.artists), ZANDER.name)
     assert summary['matched'] == 1 and summary['cursor_to'] == 0  # wrapped
 
 
