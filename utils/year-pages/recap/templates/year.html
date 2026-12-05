@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <!-- Google tag (GA4 through the GTM-5D5J4DLB container) -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5D5J4DLB"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
+    <meta charset="utf-8">
+    <title>RA: {{ r.year }} in review – Resident Archive</title>
+    <meta name="description" content="{{ description }}">
+    <link rel="canonical" href="{{ site }}/{{ r.year }}/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://unpkg.com/purecss@1.0.0/build/pure-min.css" integrity="sha384-nn4HPE8lTHyVtfCBi5yW9d20FjT8BJwUXyWZT9InLYax14RDjBj46LmSztkmNP9w" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://unpkg.com/purecss@1.0.0/build/grids-responsive-min.css">
+    <link href="/site.css" media="screen" rel="stylesheet" type="text/css">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-icon-180x180.png">
+    <meta name="theme-color" content="#2B2D30">
+    <meta property="og:title" content="RA: {{ r.year }} in review">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="{{ site }}/{{ r.year }}/">
+    <meta property="og:image" content="{{ site }}/images/preview.png">
+    <meta property="og:description" content="{{ description }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@ResidentArchive">
+    <script type="application/ld+json">{{ jsonld|safe }}</script>
+  </head>
+  <body class="site">
+    {{ banner|safe }}
+    <script>
+      // phones: the banner scrolls sideways, bring this page's year into view
+      (function (b) { var y = b.querySelector('[aria-current]'); b.scrollLeft = y.offsetLeft - (b.clientWidth - y.offsetWidth) / 2; })(document.querySelector('.years-banner'));
+    </script>
+    <div class="site-content recap">
+      <div class="crumbs">
+        <span><a href="/">RA: Resident Archive</a> › {{ r.year }}</span>
+        <span class="pager">
+          {% if prev %}<a href="/{{ prev }}/">‹ {{ prev }}</a>{% endif %}
+          {% if next %}<a href="/{{ next }}/">{{ next }} ›</a>{% endif %}
+        </span>
+      </div>
+      <h1>RA: {{ r.year }} in review</h1>
+      <p>
+        In {{ r.year }} the <a class="resident" href="https://residentadvisor.net/tracks">residentadvisor.net</a> community
+        charted <span class="resident">{{ r.total|n }}</span> tracks.
+        <span class="spotify">{{ r.on_spotify|n }}</span> ({{ share }}%) are on Spotify, in
+        {{ r.playlists|length }} playlist{{ 's' if r.playlists|length != 1 }}.
+        {% if r.folded %}Includes the {{ r.folded|n }} tracks charted in early 2021.{% endif %}
+      </p>
+
+      <h2>Listen on Spotify</h2>
+      <ul class="playlists">
+        {% for name, pid in r.playlists %}
+        <li><a class="spotify" href="https://open.spotify.com/playlist/{{ pid }}">{{ name }}</a></li>
+        {% endfor %}
+      </ul>
+
+      <div class="pure-g">
+        <section class="pure-u-1 pure-u-md-1-2">
+          <h2>Top artists</h2>
+          <ol>
+            {% for name, count in r.top_artists %}
+            <li>{{ name }} <span class="count">{{ count }}</span></li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% if r.breakthroughs %}
+        <section class="pure-u-1 pure-u-md-1-2">
+          <h2>Breakthrough artists</h2>
+          <p class="note">First year on RA</p>
+          <ol>
+            {% for name, count in r.breakthroughs %}
+            <li>{{ name }} <span class="count">{{ count }}</span></li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% endif %}
+      </div>
+
+      <h2>Remix share</h2>
+      <p>{{ '%.0f'|format(r.remix_share) }}% of the year's tracks were remixes, edits or dubs{% if r.remix_share_before is not none %} ({{ '%.0f'|format(r.remix_share_before) }}% in {{ r.year - 1 }}){% endif %}.</p>
+
+      <h2>Random picks</h2>
+      <ul class="tracks">
+        {% for t in r.picks %}
+        <li><a class="spotify" href="https://open.spotify.com/track/{{ t.spotify }}">{{ t.name }}</a></li>
+        {% endfor %}
+      </ul>
+
+      {% if r.most_charted %}
+      <h2>Most charted tracks</h2>
+      <ol class="tracks">
+        {% for t in r.most_charted %}
+        <li>{% if t.spotify %}<a class="spotify" href="https://open.spotify.com/track/{{ t.spotify }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %} <span class="count">{{ t.times_charted }}×</span></li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+
+      {% if r.labels or r.djs %}
+      <div class="pure-g">
+        {% if r.labels %}
+        <section class="pure-u-1 pure-u-md-1-2">
+          <h2>Top labels</h2>
+          <ol>
+            {% for name, count in r.labels %}
+            <li>{{ name }} <span class="count">{{ count }}</span></li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% endif %}
+        {% if r.djs %}
+        <section class="pure-u-1 pure-u-md-1-2">
+          <h2>DJs who charted the most</h2>
+          <ol>
+            {% for name, count in r.djs %}
+            <li>{{ name }} <span class="count">{{ count }}</span></li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <nav class="years-nav">
+        {% if prev %}<a href="/{{ prev }}/">‹ {{ prev }}</a>{% endif %}
+        <a href="/">Home</a>
+        {% if next %}<a href="/{{ next }}/">{{ next }} ›</a>{% endif %}
+      </nav>
+    </div>
+  </body>
+</html>
