@@ -138,3 +138,9 @@ def test_all_playlists_and_verify_cursor(aws):
     assert store.get_verify_cursor() is None
     store.set_verify_cursor('c')
     assert store.get_verify_cursor() == 'c'
+
+
+def test_get_track(aws):
+    aws.Table('any_tracks').put_item(Item={'host': HOST, 'id': 7, 'name': 'A - B'})
+    assert Store().get_track(7)['name'] == 'A - B'
+    assert Store().get_track(8) is None

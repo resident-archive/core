@@ -20,6 +20,11 @@ class SearchFailed(Exception):
     search can't remove a correct track."""
 
 
+class TotpFailed(Exception):
+    """SpotAPI couldn't find the TOTP secret in Spotify's web-player bundle
+    (16 Dec 2026), usually after a Spotify release; fixed by a SpotAPI update."""
+
+
 class Spotify:
     def __init__(self, client, username, dry_run=False, search_delay=0.0):
         self.client = client
@@ -34,10 +39,17 @@ class Spotify:
 
     @classmethod
     async def connect(cls, cookie, username, **kwargs):
-        """Raises spotapi.LoginExpired when the cookie is no longer valid."""
+        """Raises spotapi.LoginExpired when the cookie is no longer valid,
+        TotpFailed when SpotAPI can't build its login TOTP."""
         if not cookie.startswith('sp_dc='):
             cookie = 'sp_dc=' + cookie
-        return cls(await AsyncClient.from_cookies(cookie), username, **kwargs)
+        try:
+            client = await AsyncClient.from_cookies(cookie)
+        except RuntimeError as e:
+            if 'TOTP' not in str(e):
+                raise
+            raise TotpFailed(str(e)[:200]) from e
+        return cls(client, username, **kwargs)
 
     async def __aenter__(self):
         await self.catalogue.__aenter__()

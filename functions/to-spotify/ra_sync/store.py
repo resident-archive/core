@@ -53,6 +53,9 @@ class Store:
                 return
             kwargs['ExclusiveStartKey'] = res['LastEvaluatedKey']
 
+    def get_track(self, id):
+        return self.tracks.get_item(Key={'host': HOST, 'id': id}).get('Item')
+
     def mark_track(self, track, **fields):
         """Set the given attributes (falsy ones are ignored). A found track
         loses any `duplicate` flag left by the old broken search."""

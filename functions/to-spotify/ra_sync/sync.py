@@ -1,6 +1,7 @@
 """One sync run: walk RA tracks from the cursor, search each on Spotify and
 add new matches to that year's playlist. Store and Spotify are injected, so
 tests use fakes."""
+import asyncio
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from .spotify import SearchFailed
 
 FILTERED_LIMIT = 20
 PLAIN_LIMIT = 10
+ADD_RETRY_DELAY = 5.0
 
 
 @dataclass
@@ -46,16 +48,23 @@ async def find(spotify, artist, title, stats):
     return hit
 
 
+def is_transient(error):
+    """Spotify 5xx, or the 'GenericError' payload it sends for the same outage."""
+    status = getattr(error, 'status_code', None)
+    return (isinstance(status, int) and status >= 500) or 'GenericError' in str(error)
+
+
 def playlist_name(year, num):
     return 'RA: %d' % year + (' (%d)' % num if num > 1 else '')
 
 
 class Sync:
-    def __init__(self, store, spotify, config, clock=time.monotonic):
+    def __init__(self, store, spotify, config, clock=time.monotonic, sleep=asyncio.sleep):
         self.store = store
         self.spotify = spotify
         self.config = config
         self.clock = clock
+        self.sleep = sleep
         self.stats = Counter()
         self.last_uri = None
         self.last_name = None  # 'Artist, Artist - Title', shown on the site
@@ -108,31 +117,41 @@ class Sync:
             return self.log(track, year, 'duplicate')
 
         self.stats['matched'] += 1
+        await self.add_match(track, year, hit)
+
+    async def add_match(self, track, year, hit):
+        """Add the hit to the year's playlist, then record it. Returns the playlist id."""
         playlist_id, num = await self.playlist_for(year)
-        # index first so a crash between the two can't add the same song twice
-        self.store.index_duplicate(hit.uri, playlist_id)
         if await self.add(playlist_id, hit.uri) is False:
             playlist_id = await self.new_playlist(year, num + 1)
-            await self.spotify.add_track(playlist_id, hit.uri)
-            self.store.index_duplicate(hit.uri, playlist_id)
+            await self.add(playlist_id, hit.uri)
+        # recorded only once Spotify took it: a failed add is retried next run
+        # instead of being skipped as a duplicate (7 songs lost 14-15 Dec 2026)
+        self.store.index_duplicate(hit.uri, playlist_id)
         self.store.mark_track(track, spotify_track=hit.uri, spotify_playlist=playlist_id)
         self.last_uri = hit.uri
         self.last_name = '%s - %s' % (', '.join(hit.artists), hit.name)
         self.log(track, year, '%s (%s - %s) in %s' % (hit.uri, ', '.join(hit.artists),
                                                        hit.name, playlist_id))
+        return playlist_id
 
     async def find(self, artist, title):
         return await find(self.spotify, artist, title, self.stats)
 
     async def add(self, playlist_id, uri):
-        """Add to the playlist; False if it failed because the playlist is full."""
-        try:
-            await self.spotify.add_track(playlist_id, uri)
-        except Exception:
-            if await self.spotify.is_full(playlist_id):
-                return False
-            raise
-        return True
+        """Add to the playlist; False if it failed because the playlist is full.
+        A transient Spotify error (5xx, GenericError) is retried once."""
+        for attempt in range(2):
+            try:
+                await self.spotify.add_track(playlist_id, uri)
+                return True
+            except Exception as e:
+                if await self.spotify.is_full(playlist_id):
+                    return False
+                if attempt or not is_transient(e):
+                    raise
+                self.stats['add_retried'] += 1
+                await self.sleep(ADD_RETRY_DELAY)
 
     async def playlist_for(self, year):
         return self.store.last_playlist(year) or (await self.new_playlist(year, 1), 1)

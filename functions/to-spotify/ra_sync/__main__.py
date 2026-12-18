@@ -12,6 +12,8 @@ Env:
   SEARCH_DELAY=s       pause before each search (default 0.5)
   MODE=verify          repair past matches instead of adding new ones (verify.py)
   VERIFY_PLAYLIST=id   verify that playlist only (pilot / dry run)
+  MODE=readd           re-add the RA tracks READD_IDS=id,id,... whose add
+                       failed but was recorded anyway (readd.py)
 """
 import asyncio
 import datetime
@@ -22,9 +24,10 @@ import time
 
 from spotapi import LoginExpired
 
-from .spotify import Spotify
+from .spotify import Spotify, TotpFailed
 from .store import Store
 from .sync import Config, Sync
+from .readd import Readd
 from .verify import Verify
 
 RA_SPOTIFY_USER = 'gytnd2mlcbcirc5oxzg4yle98'
@@ -58,6 +61,15 @@ async def main():
     except LoginExpired as e:
         emit(status='login_expired', error=str(e), cookie_days_left=days_left)
         return 1
+    except TotpFailed as e:
+        emit(status='totp_failed', error=str(e), cookie_days_left=days_left)
+        return 1
+    if env.get('MODE') == 'readd':
+        ids = [int(i) for i in env['READD_IDS'].split(',') if i.strip()]
+        async with spotify:
+            summary = await Readd(store, spotify).run(ids)
+        emit(status='ok', mode='readd', dry_run=dry_run, cookie_days_left=days_left, **summary)
+        return 0
     if env.get('MODE') == 'verify':
         async with spotify:
             summary = await Verify(store, spotify, config.exec_seconds).run(env.get('VERIFY_PLAYLIST'))

@@ -12,6 +12,7 @@ ra_sync/
   spotify.py    SpotAPI: search, create playlist, add track
   sync.py       the run loop (store and spotify injected, so tests use fakes)
   verify.py     MODE=verify: repair past matches, playlist by playlist
+  readd.py      MODE=readd: re-add tracks recorded as added but missing
   __main__.py   env config, one JSON summary line per run
 ```
 
@@ -53,10 +54,21 @@ playlist and, when it isn't the exact version, searches for it:
 playlist. It ran as the `to-spotify-verify` CronJob until every playlist was
 done (3 Dec 2026); the normal sync then searches `verify_removed` tracks again.
 
+## Re-adding lost tracks (MODE=readd)
+
+A track is recorded (`any_duplicates`, `spotify_track`) only after Spotify
+accepted the add; a transient 5xx is retried once. Before 18 Dec 2026 the
+record came first, so a failed add left a song indexed but missing, and the
+next run flagged the RA track `duplicate`. `MODE=readd READD_IDS=1,2,3`
+searches those tracks again and adds any whose song isn't really in the
+playlist its index names (`DRY_RUN=1` prints the plan).
+
 ## Renewing the cookie
 
 Alerts: `RaSpotifyCookieExpiringSoon` (under 30 days left) and
-`RaSpotifyLoginExpired` (Spotify rejected it).
+`RaSpotifyLoginExpired` (Spotify rejected it). `RaSpotifyTotpFailed` is not
+the cookie: SpotAPI couldn't read the TOTP secret from Spotify's web player,
+fixed by a SpotAPI release.
 
 1. Open open.spotify.com in an incognito window and log in as the RA account.
 2. DevTools → Application → Cookies → `https://open.spotify.com`: copy the

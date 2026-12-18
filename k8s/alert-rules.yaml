@@ -25,6 +25,11 @@ data:
             labels: {severity: critical}
             annotations:
               summary: "Spotify rejected the RA sp_dc cookie, so the playlists have stopped updating. Renew the cookie (core/functions/to-spotify/README.md)."
+          - alert: RaSpotifyTotpFailed
+            expr: 'sum(count_over_time({namespace="resident-archive"} |= "ra_sync_run" |= "totp_failed" [1h])) > 1'
+            labels: {severity: critical}
+            annotations:
+              summary: "SpotAPI can't find the TOTP secret in Spotify's web-player bundle, twice in an hour, so the RA sync can't log in (one-off misses recover on the next run). Usually a Spotify web-player change: bump spotapi in core/functions/to-spotify/requirements.txt once a fixed release is out."
           - alert: RaSyncNotRunning
             expr: 'absent_over_time({namespace="resident-archive"} |= "ra_sync_run" |= "\"status\": \"ok\"" [3h])'
             labels: {severity: warning}

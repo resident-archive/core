@@ -219,3 +219,93 @@ def test_broken_search_stops_and_retries_same_track_next_run():
     _, summary = run(store, Flaky())
     assert summary['stopped'].startswith('search_failed') and store.cursor == 1
     assert store.marks == []
+
+
+# A failed add must leave no record, or the next run sees the song as a
+# duplicate and never adds it (7 tracks lost to Spotify 500s, 14-15 Dec 2026).
+
+def http_error(status):
+    from spotapi.types.exceptions import HTTPError
+    return HTTPError('Request returned non-ok status code: %d' % status, status_code=status)
+
+
+class FailingAdd(FakeSpotify):
+    """add_track raises the queued errors in turn, then succeeds."""
+    def __init__(self, errors, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.errors = list(errors)
+        self.attempts = 0
+
+    async def add_track(self, playlist_id, uri):
+        self.attempts += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        await super().add_track(playlist_id, uri)
+
+
+def run_no_sleep(store, spotify, **config):
+    async def no_sleep(_):
+        pass
+    sync = Sync(store, spotify, Config(**config), sleep=no_sleep)
+    return sync, asyncio.run(sync.run())
+
+
+def test_failed_add_records_nothing_so_next_run_retries():
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'p'})
+    spotify = FailingAdd([RuntimeError('boom')], {ZANDER_Q: [ZANDER]})
+    with pytest.raises(RuntimeError, match='boom'):
+        run_no_sleep(store, spotify)
+    assert store.duplicates == {} and store.marks == []
+
+    _, summary = run_no_sleep(store, spotify)           # next run: same track, add works
+    assert spotify.added == [('p', ZANDER.uri)]
+    assert store.duplicates == {ZANDER.uri: 'p'}
+    assert store.marks == [(1, {'spotify_track': ZANDER.uri, 'spotify_playlist': 'p'})]
+    assert summary['matched'] == 1 and 'duplicate' not in summary
+
+
+def test_add_retried_once_on_spotify_5xx():
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'p'})
+    spotify = FailingAdd([http_error(500)], {ZANDER_Q: [ZANDER]})
+    _, summary = run_no_sleep(store, spotify)
+    assert spotify.attempts == 2 and spotify.added == [('p', ZANDER.uri)]
+    assert store.duplicates == {ZANDER.uri: 'p'}
+    assert summary['add_retried'] == 1
+
+
+def test_add_retried_once_on_playlist_generic_error():
+    from spotapi.types.exceptions import PlaylistError
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'p'})
+    spotify = FailingAdd([PlaylistError("Spotify rejected playlist addition: 'GenericError'")],
+                         {ZANDER_Q: [ZANDER]})
+    run_no_sleep(store, spotify)
+    assert spotify.attempts == 2 and spotify.added == [('p', ZANDER.uri)]
+
+
+def test_second_5xx_gives_up_without_recording():
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'p'})
+    spotify = FailingAdd([http_error(500), http_error(502)], {ZANDER_Q: [ZANDER]})
+    with pytest.raises(Exception, match='502'):
+        run_no_sleep(store, spotify)
+    assert spotify.attempts == 2
+    assert store.duplicates == {} and store.marks == []
+
+
+def test_non_transient_add_error_not_retried():
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'p'})
+    spotify = FailingAdd([http_error(400)], {ZANDER_Q: [ZANDER]})
+    with pytest.raises(Exception, match='400'):
+        run_no_sleep(store, spotify)
+    assert spotify.attempts == 1 and store.duplicates == {}
+
+
+def test_failed_add_to_rollover_playlist_records_nothing():
+    class FullThenBroken(FakeSpotify):
+        async def add_track(self, playlist_id, uri):
+            if playlist_id in self.full:
+                raise RuntimeError('playlist is full')
+            raise RuntimeError('boom')
+    store = FakeStore([track(1, 'Zander VT - Then & Before')], playlists={(2010, 1): 'full'})
+    with pytest.raises(RuntimeError, match='boom'):
+        run_no_sleep(store, FullThenBroken({ZANDER_Q: [ZANDER]}, full={'full'}))
+    assert store.duplicates == {} and store.marks == []
